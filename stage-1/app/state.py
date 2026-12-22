@@ -326,7 +326,7 @@ class ServiceState:
                             dep.criticality,
                             json.dumps(dep.windows),
                             json.dumps(dep.packages),
-                            dep.last_scan_day,
+                            str(dep.last_scan_day) if dep.last_scan_day is not None else None,
                         )
                         for dep in validated["deployments"]
                     ],
@@ -337,7 +337,7 @@ class ServiceState:
                 )
                 cur.executemany(
                     "INSERT INTO releases (package, version, day) VALUES (?, ?, ?);",
-                    validated["releases"],
+                    [(pkg, ver, str(day)) for pkg, ver, day in validated["releases"]],
                 )
                 cur.executemany(
                     "INSERT INTO advisories "
@@ -350,8 +350,8 @@ class ServiceState:
                             json.dumps(adv.ranges),
                             adv.severity,
                             adv.likelihood,
-                            adv.published_day,
-                            adv.exploited_day,
+                            str(adv.published_day),
+                            str(adv.exploited_day) if adv.exploited_day is not None else None,
                         )
                         for adv in validated["advisories"]
                     ],
@@ -366,8 +366,8 @@ class ServiceState:
                             exp.advisory_id,
                             exp.package,
                             exp.version,
-                            exp.opened_day,
-                            exp.fix_by,
+                            str(exp.opened_day),
+                            str(exp.fix_by),
                         )
                         for exp in validated["exposures"]
                     ],
@@ -375,7 +375,7 @@ class ServiceState:
                 cur.executemany(
                     "INSERT INTO plans (day, slots, upgrades_json) VALUES (?, ?, ?);",
                     [
-                        (plan.day, plan.slots, json.dumps(plan.upgrades))
+                        (str(plan.day), plan.slots, json.dumps(plan.upgrades))
                         for plan in validated["plans"]
                     ],
                 )
@@ -519,7 +519,7 @@ class ServiceState:
         def _tx(cur):
             cur.execute(
                 "INSERT INTO releases (package, version, day) VALUES (?, ?, ?);",
-                (pkg, ver, day),
+                (pkg, ver, str(day)),
             )
             self.storage.set_highest_day_in_tx(cur, new_highest)
             self.storage.save_idempotency_in_tx(cur, rec)
@@ -618,7 +618,7 @@ class ServiceState:
                 "INSERT INTO advisories "
                 "(advisory_id, package, ranges_json, severity, likelihood, published_day, exploited_day) "
                 "VALUES (?, ?, ?, ?, ?, ?, NULL);",
-                (aid, pkg, json.dumps(ranges), sev, lik, day),
+                (aid, pkg, json.dumps(ranges), sev, lik, str(day)),
             )
             if new_exposures:
                 cur.executemany(
@@ -626,7 +626,14 @@ class ServiceState:
                     "(deployment_id, advisory_id, package, version, opened_day, fix_by) "
                     "VALUES (?, ?, ?, ?, ?, ?);",
                     [
-                        (e.deployment_id, e.advisory_id, e.package, e.version, e.opened_day, e.fix_by)
+                        (
+                            e.deployment_id,
+                            e.advisory_id,
+                            e.package,
+                            e.version,
+                            str(e.opened_day),
+                            str(e.fix_by),
+                        )
                         for e in new_exposures
                     ],
                 )
@@ -693,7 +700,7 @@ class ServiceState:
         def _tx(cur):
             cur.execute(
                 "UPDATE advisories SET exploited_day = ? WHERE advisory_id = ?;",
-                (day, advisory_id),
+                (str(day), advisory_id),
             )
             self.storage.set_highest_day_in_tx(cur, new_highest)
             self.storage.save_idempotency_in_tx(cur, rec)
@@ -794,7 +801,7 @@ class ServiceState:
             cur.execute(
                 "UPDATE deployments SET packages_json = ?, last_scan_day = ? "
                 "WHERE deployment_id = ?;",
-                (json.dumps(new_packages), day, deployment_id),
+                (json.dumps(new_packages), str(day), deployment_id),
             )
             if to_delete:
                 cur.executemany(
@@ -813,7 +820,14 @@ class ServiceState:
                     "(deployment_id, advisory_id, package, version, opened_day, fix_by) "
                     "VALUES (?, ?, ?, ?, ?, ?);",
                     [
-                        (e.deployment_id, e.advisory_id, e.package, e.version, e.opened_day, e.fix_by)
+                        (
+                            e.deployment_id,
+                            e.advisory_id,
+                            e.package,
+                            e.version,
+                            str(e.opened_day),
+                            str(e.fix_by),
+                        )
                         for e in to_insert
                     ],
                 )
@@ -958,7 +972,7 @@ class ServiceState:
         def _tx(cur):
             cur.execute(
                 "INSERT INTO plans (day, slots, upgrades_json) VALUES (?, ?, ?);",
-                (day, slots, json.dumps(upgrades)),
+                (str(day), slots, json.dumps(upgrades)),
             )
             self.storage.set_highest_day_in_tx(cur, new_highest)
             self.storage.save_idempotency_in_tx(cur, rec)

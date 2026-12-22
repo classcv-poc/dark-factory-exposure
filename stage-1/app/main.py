@@ -79,6 +79,12 @@ def create_app(data_dir: str | None = None) -> FastAPI:
             return _error_response(405, "method_not_allowed", "method not allowed")
         return _error_response(exc.status_code, "error", str(exc.detail))
 
+    @app.exception_handler(Exception)
+    async def handle_unexpected_exception(
+        _request: Request, _exc: Exception
+    ) -> JSONResponse:
+        return _error_response(500, "internal_error", "internal server error")
+
     # ---- Health & Test harness endpoints -----------------------------------------------
 
     @app.get("/health")

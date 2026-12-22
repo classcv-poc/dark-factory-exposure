@@ -42,7 +42,7 @@ def compute_export_checksum(state_payload: dict[str, Any]) -> str:
 
 
 class Storage:
-    """Single-connection SQLite WAL store with atomic transactions (synchronous=FULL)."""
+    """Single-connection SQLite WAL store with atomic transactions."""
 
     def __init__(self, data_dir: str):
         os.makedirs(data_dir, exist_ok=True)
@@ -81,7 +81,7 @@ class Storage:
                 criticality INTEGER NOT NULL,
                 windows_json TEXT NOT NULL,
                 packages_json TEXT NOT NULL,
-                last_scan_day INTEGER
+                last_scan_day TEXT
             );
             """,
             """
@@ -95,7 +95,7 @@ class Storage:
             CREATE TABLE IF NOT EXISTS releases (
                 package TEXT NOT NULL,
                 version TEXT NOT NULL,
-                day INTEGER NOT NULL,
+                day TEXT NOT NULL,
                 PRIMARY KEY (package, version)
             );
             """,
@@ -106,8 +106,8 @@ class Storage:
                 ranges_json TEXT NOT NULL,
                 severity INTEGER NOT NULL,
                 likelihood INTEGER NOT NULL,
-                published_day INTEGER NOT NULL,
-                exploited_day INTEGER
+                published_day TEXT NOT NULL,
+                exploited_day TEXT
             );
             """,
             """
@@ -116,14 +116,14 @@ class Storage:
                 advisory_id TEXT NOT NULL,
                 package TEXT NOT NULL,
                 version TEXT NOT NULL,
-                opened_day INTEGER NOT NULL,
-                fix_by INTEGER NOT NULL,
+                opened_day TEXT NOT NULL,
+                fix_by TEXT NOT NULL,
                 PRIMARY KEY (deployment_id, advisory_id)
             );
             """,
             """
             CREATE TABLE IF NOT EXISTS plans (
-                day INTEGER PRIMARY KEY,
+                day TEXT PRIMARY KEY,
                 slots INTEGER NOT NULL,
                 upgrades_json TEXT NOT NULL
             );
@@ -176,7 +176,7 @@ class Storage:
                 criticality=crit,
                 windows=json.loads(w_json),
                 packages=json.loads(p_json),
-                last_scan_day=last_scan,
+                last_scan_day=int(last_scan) if last_scan is not None else None,
             )
 
         active_tokens: dict[str, str] = {}
@@ -192,7 +192,7 @@ class Storage:
         for pkg, ver, day in cur.execute(
             "SELECT package, version, day FROM releases;"
         ):
-            releases.setdefault(pkg, {})[ver] = day
+            releases.setdefault(pkg, {})[ver] = int(day)
 
         advisories: dict[str, Advisory] = {}
         for aid, pkg, r_json, sev, lik, pub_day, exp_day in cur.execute(
@@ -207,8 +207,8 @@ class Storage:
                 parsed_ranges=parse_ranges(ranges),
                 severity=sev,
                 likelihood=lik,
-                published_day=pub_day,
-                exploited_day=exp_day,
+                published_day=int(pub_day),
+                exploited_day=int(exp_day) if exp_day is not None else None,
             )
 
         exposures: dict[tuple[str, str], Exposure] = {}
@@ -221,15 +221,16 @@ class Storage:
                 advisory_id=aid,
                 package=pkg,
                 version=ver,
-                opened_day=opened,
-                fix_by=fby,
+                opened_day=int(opened),
+                fix_by=int(fby),
             )
 
         plans: dict[int, Plan] = {}
         for day, slots, u_json in cur.execute(
-            "SELECT day, slots, upgrades_json FROM plans ORDER BY day;"
+            "SELECT day, slots, upgrades_json FROM plans;"
         ):
-            plans[day] = Plan(day=day, slots=slots, upgrades=json.loads(u_json))
+            day_int = int(day)
+            plans[day_int] = Plan(day=day_int, slots=slots, upgrades=json.loads(u_json))
 
         idempotency: dict[tuple[str, str], IdempotencyRecord] = {}
         for caller_id, key, method, path, body_c, status_code, resp_json in cur.execute(
